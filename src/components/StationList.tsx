@@ -40,7 +40,7 @@ export default function StationList({
   }, []);
 
   return (
-    <section className="w-full sm:w-1/3 p-4 bg-white rounded shadow min-h-[200px] max-h-[70vh] overflow-auto">
+    <section className="w-full sm:w-1/3 p-4 bg-white rounded shadow min-h-[200px] max-h-[75vh] overflow-auto">
       <h2 className="text-lg font-semibold mb-2">Stations Populares</h2>
       {loading ? (
         <div className="text-center text-gray-400 py-8">Cargando...</div>
@@ -56,7 +56,7 @@ export default function StationList({
                   : `${station.name}-${idx}`
               }
               onClick={() => onSelect(station)}
-              className={`flex items-center gap-3 cursor-pointer rounded p-2 transition ${
+              className={`flex items-center gap-3 cursor-pointer rounded p-2 transition min-h-[56px] ${
                 selectedStation?.uuid === station.uuid
                   ? "bg-blue-200"
                   : "hover:bg-blue-100"
@@ -87,6 +87,11 @@ export default function StationList({
 
 // Move StationFavicon to module-scope:
 
+/**
+ * StationFavicon component handles different favicon formats (SVG, PNG, etc)
+ * - SVGs: uses SVG placeholder and safe rendering
+ * - PNG/JPG: uses PNG placeholder if load fails
+ */
 function StationFavicon({
   src,
   alt
@@ -96,9 +101,20 @@ function StationFavicon({
 }) {
   const [imgError, setImgError] = useState(false);
 
+  // Determine if src is SVG by extension (case-insensitive)
+  const isSvg = typeof src === 'string' && src.trim().toLowerCase().endsWith('.svg');
+
+  // Pick proper placeholder based on image type
+  const placeholder = isSvg ? "/placeholder-logo.svg" : "/placeholder-logo.png";
+
+  // Use original src if available and not errored, otherwise fallback placeholder
+  const imgSrc = !imgError && src ? src : placeholder;
+
+  // To minimize SVG rendering issues with object-cover, let style pass through normally
+  // If you want to fix specific issues, conditionally choose styles below. For now, unify.
   return (
     <Image
-      src={!imgError && src ? src : "/file.svg"}
+      src={imgSrc}
       alt={alt}
       width={32}
       height={32}

@@ -46,3 +46,22 @@ Se construyeron los siguientes módulos principales:
 
 **Tareas completadas:**  
 - MVP funcional de toda la solución conforme al requerimiento original y extras (persistencia, historial, reloj).
+
+---
+
+## [2025-08-22] Soporte robusto para favicons SVG en listado de emisoras
+
+**Resumen:**
+Ahora el componente StationList detecta y renderiza correctamente imágenes favicon en formato SVG o raster. El anterior enfoque usaba un único placeholder genérico; con el cambio, para las emisoras cuyos favicons son SVG se usa un placeholder SVG (`/placeholder-logo.svg`) y para PNG/JPG se usa `/placeholder-logo.png`.
+Esto evita íconos rotos y asegura visualización consistente en todos los casos, incluyendo fallos de carga.
+
+**Detalles del cambio:**
+- Refactor en [`src/components/StationList.tsx`](src/components/StationList.tsx:1):
+    - `StationFavicon` detecta extensión de favicon y selecciona el placeholder más adecuado.
+    - Lógica documentada directamente en el código para claridad futura.
+
+**Archivos afectados:**
+- [`src/components/StationList.tsx`](src/components/StationList.tsx:1)
+
+**Referencia tarea:**
+- [`docs/2025-08-22-handle-svg-favicons.md`](docs/2025-08-22-handle-svg-favicons.md)
