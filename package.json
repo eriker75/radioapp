@@ -4,9 +4,9 @@
   "private": true,
   "scripts": {
     "build": "next build",
-    "dev": "next dev",
+    "dev": "next dev -p 1111",
     "lint": "next lint",
-    "start": "next start"
+    "start": "cross-env PORT=1111 next start"
   },
   "dependencies": {
     "@eslint/eslintrc": "latest",
@@ -71,6 +71,7 @@
     "@types/node": "^22",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "cross-env": "^10.0.0",
     "postcss": "^8.5",
     "tailwindcss": "^4.1.9",
     "tw-animate-css": "1.3.3",
