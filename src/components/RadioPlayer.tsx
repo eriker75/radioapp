@@ -43,10 +43,10 @@ export default function RadioPlayer({
   const radioRef = useRef<HTMLAudioElement | null>(null)
   const adRef = useRef<HTMLAudioElement | null>(null)
   const testAdRef = useRef<HTMLAudioElement | null>(null)
-  const testAdPlayingRef = useRef<boolean>(false)
   const lastPlayedTestAdId = useRef<string | null>(null)
-  const radioResumedAfterAd = useRef<boolean>(false)
+  const wasPlayingBeforeAd = useRef<boolean>(false)
 
+  // Manejar volumen
   useEffect(() => {
     const volumeLevel = volume / 100
     if (radioRef.current) {
@@ -60,113 +60,149 @@ export default function RadioPlayer({
     }
   }, [volume])
 
+  // Manejar reproducción/pausa de radio (solo cuando no hay anuncios)
   useEffect(() => {
     if (radioRef.current && station && !ad && !testAd) {
       if (isPlaying) {
-        radioRef.current.play().catch(() => {})
+        console.log("[RadioPlayer] Playing radio:", station.name)
+        radioRef.current.play().catch(console.error)
       } else {
+        console.log("[RadioPlayer] Pausing radio:", station.name)
         radioRef.current.pause()
       }
     }
   }, [isPlaying, station, ad, testAd])
 
-  // On ad start: pause radio audio
+  // Pausar radio cuando inicia un anuncio y recordar estado
   useEffect(() => {
-    if ((ad || testAd) && radioRef.current) {
+    if ((ad || testAd) && radioRef.current && !radioRef.current.paused) {
+      console.log("[RadioPlayer] Pausing radio for ad/testAd")
+      wasPlayingBeforeAd.current = true
       radioRef.current.pause()
     }
   }, [ad, testAd])
 
+  // Manejar anuncios programados
   useEffect(() => {
     if (ad && adRef.current) {
+      console.log("[RadioPlayer] Starting scheduled ad:", ad.id)
+      
+      const handleAdEnded = () => {
+        console.log("[RadioPlayer] Scheduled ad ended:", ad.id)
+        onAdEnd()
+      }
+
+      adRef.current.addEventListener("ended", handleAdEnded)
       adRef.current.load()
-      adRef.current.play()
-      // when ad ends, resume radio
-      const handler = () => onAdEnd()
-      adRef.current.addEventListener("ended", handler)
-      // Fix: capture the ref's value so cleanup uses the correct node
-      const currentAdAudio = adRef.current
-      return () => currentAdAudio?.removeEventListener("ended", handler)
+      adRef.current.play().catch(console.error)
+
+      return () => {
+        if (adRef.current) {
+          adRef.current.removeEventListener("ended", handleAdEnded)
+        }
+      }
     }
   }, [ad, onAdEnd])
 
-  // On ad change (if any): play ad audio, notify parent on ended
+  // Manejar anuncios de prueba
   useEffect(() => {
     if (testAd && testAdRef.current && onTestAdEnd && testAd.id !== lastPlayedTestAdId.current) {
-      console.log("[v0] Starting test ad:", testAd.id)
+      console.log("[RadioPlayer] Starting test ad:", testAd.id)
       lastPlayedTestAdId.current = testAd.id
-      testAdRef.current.load()
-      testAdRef.current.play()
 
-      const handler = () => {
-        console.log("[v0] Test ad ended, calling onTestAdEnd")
+      const handleTestAdEnded = () => {
+        console.log("[RadioPlayer] Test ad ended:", testAd.id)
         onTestAdEnd()
       }
 
-      testAdRef.current.addEventListener("ended", handler)
-      const currentTestAdAudio = testAdRef.current
+      const handleTestAdError = (error: Event) => {
+        console.error("[RadioPlayer] Test ad error:", error)
+        // Si hay error, también llamamos onTestAdEnd para limpiar el estado
+        setTimeout(() => onTestAdEnd(), 100)
+      }
+
+      // Configurar event listeners
+      testAdRef.current.addEventListener("ended", handleTestAdEnded)
+      testAdRef.current.addEventListener("error", handleTestAdError)
+      
+      // Fallback por duración
+      let durationTimeout: NodeJS.Timeout | null = null
+      
+      const setupDurationFallback = () => {
+        if (testAdRef.current && testAdRef.current.duration > 0 && isFinite(testAdRef.current.duration)) {
+          console.log("[RadioPlayer] Setting up duration fallback:", testAdRef.current.duration)
+          durationTimeout = setTimeout(() => {
+            console.log("[RadioPlayer] Duration fallback triggered for test ad")
+            onTestAdEnd()
+          }, (testAdRef.current.duration * 1000) + 500) // 500ms margin
+        }
+      }
+
+      testAdRef.current.addEventListener("loadedmetadata", setupDurationFallback)
+      
+      // Cargar y reproducir
+      testAdRef.current.load()
+      testAdRef.current.play()
+        .then(() => {
+          console.log("[RadioPlayer] Test ad playing successfully")
+          setupDurationFallback() // Por si ya tiene metadata
+        })
+        .catch(console.error)
+
       return () => {
-        console.log("[v0] Cleaning up test ad event listener")
-        currentTestAdAudio?.removeEventListener("ended", handler)
+        if (testAdRef.current) {
+          testAdRef.current.removeEventListener("ended", handleTestAdEnded)
+          testAdRef.current.removeEventListener("error", handleTestAdError)
+          testAdRef.current.removeEventListener("loadedmetadata", setupDurationFallback)
+        }
+        if (durationTimeout) {
+          clearTimeout(durationTimeout)
+        }
       }
     }
   }, [testAd, onTestAdEnd])
 
+  // Limpiar ID de test ad cuando no hay test ad
   useEffect(() => {
     if (!testAd) {
       lastPlayedTestAdId.current = null
     }
   }, [testAd])
 
+  // Reanudar radio después de anuncios
   useEffect(() => {
-    if (ad || testAd) {
-      radioResumedAfterAd.current = false
-      if (radioRef.current) {
-        radioRef.current.pause()
-      }
+    // Si no hay anuncios y teníamos la radio reproduciéndose antes
+    if (!ad && !testAd && station && radioRef.current && wasPlayingBeforeAd.current) {
+      console.log("[RadioPlayer] Resuming radio after ad ended")
+      
+      // Pequeño delay para asegurar que los elementos de audio se han limpiado
+      const resumeTimeout = setTimeout(() => {
+        if (radioRef.current && station) {
+          radioRef.current.play()
+            .then(() => {
+              console.log("[RadioPlayer] Radio resumed successfully")
+              wasPlayingBeforeAd.current = false
+            })
+            .catch((error) => {
+              console.error("[RadioPlayer] Error resuming radio:", error)
+              // Reintentar una vez
+              setTimeout(() => {
+                if (radioRef.current) {
+                  radioRef.current.play().catch(console.error)
+                }
+              }, 1000)
+            })
+        }
+      }, 100)
+
+      return () => clearTimeout(resumeTimeout)
     }
-  }, [ad, testAd])
+  }, [ad, testAd, station])
 
-  // On ad disappearance: resume radio audio if playing
+  // Reset cuando cambia la estación
   useEffect(() => {
-    console.log(
-      "[v0] RadioPlayer useEffect - ad:",
-      !!ad,
-      "testAd:",
-      !!testAd,
-      "isPlaying:",
-      isPlaying,
-      "station:",
-      !!station,
-      "radioResumed:",
-      radioResumedAfterAd.current,
-    )
-
-    if (!ad && !testAd && radioRef.current && isPlaying && station && !radioResumedAfterAd.current) {
-      console.log("[v0] Resuming radio after ad ended")
-      radioResumedAfterAd.current = true
-      radioRef.current.play().catch((error) => {
-        console.log("[v0] Error resuming radio:", error.message)
-        radioResumedAfterAd.current = false
-      })
-    }
-  }, [ad, testAd, isPlaying, station])
-
-  useEffect(() => {
-    radioResumedAfterAd.current = false
+    wasPlayingBeforeAd.current = false
   }, [station])
-
-  // Parse tags for robust handling (API may return string or array)
-  function getTagArray(station: Station | null): string[] {
-    if (!station?.tags) return []
-    if (Array.isArray(station.tags)) return station.tags
-    if (typeof station.tags === "string")
-      return station.tags
-        .split(",")
-        .map((t) => t.trim())
-        .filter(Boolean)
-    return []
-  }
 
   return (
     <div className="hidden">
