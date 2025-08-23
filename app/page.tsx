@@ -4,14 +4,8 @@ import { Search, Play, Pause, Volume2, LogOut, TestTube } from "lucide-react";
 import StationList from "../src/components/StationList";
 import RadioPlayer from "../src/components/RadioPlayer";
 
-interface Station {
-  uuid: string;
-  name: string;
-  favicon: string;
-  url_resolved: string;
-  country: string;
-  tags: string[];
-}
+import type { Station } from "../src/types/Station";
+import Link from "next/link";
 
 interface Ad {
   id: string;
@@ -134,7 +128,7 @@ export default function Home() {
   }
 
   function handleStationSelect(station: Station) {
-    console.log("[Home] Station selected:", station.name);
+    console.log("[Home] Station selected:", station.name, station.stationuuid);
 
     // Solo permitir cambio de estación si no hay anuncios reproduciéndose
     if (isAnyAdPlaying) {
@@ -162,9 +156,11 @@ export default function Home() {
         <header className="p-4 md:p-6 bg-zinc-800/50 border-b border-zinc-700">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
             <div className="flex items-center justify-between w-full md:w-auto">
-              <h1 className="text-2xl md:text-3xl font-bold text-green-500">
-                RadioStream
-              </h1>
+              <Link href={"/"}>
+                <h1 className="text-2xl md:text-3xl font-bold text-green-500">
+                  RadioStream
+                </h1>
+              </Link>
               <button className="md:hidden bg-zinc-700 hover:bg-zinc-600 text-white px-3 py-1 rounded-lg text-sm transition-colors flex items-center gap-1">
                 <LogOut size={14} />
                 Salir
@@ -184,6 +180,8 @@ export default function Home() {
                     {isAnyAdPlaying ? "Anuncio" : "Reproduciendo"}:{" "}
                     {selectedStation.name}
                   </span>
+                  {/* Optionally show: */}
+                  {/* <span className="ml-2 text-xs text-zinc-400">ID: {selectedStation.stationuuid}</span> */}
                 </div>
               )}
               <div className="relative flex-1 md:flex-none">
@@ -245,6 +243,7 @@ export default function Home() {
             onSelect={handleStationSelect}
             selectedStation={selectedStation}
             searchQuery={searchQuery}
+            isPlaying={isPlaying && !!selectedStation}
           />
         </div>
       </div>

@@ -13,7 +13,6 @@ const inter = Inter({
 export const metadata: Metadata = {
   title: "RadioStream - Online Radio & Ad Scheduling",
   description: "Stream online radio stations and schedule audio advertisements",
-  generator: "v0.app",
 }
 
 export default function RootLayout({

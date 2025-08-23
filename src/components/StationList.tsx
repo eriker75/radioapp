@@ -6,22 +6,16 @@ import { Play, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import radioApi from "../config/axios"
 
-interface Station {
-  uuid: string
-  name: string
-  favicon: string
-  url_resolved: string
-  country: string
-  tags: string[]
-}
+import type { Station } from "../types/Station";
 
 interface StationListProps {
   onSelect: (station: Station) => void
   selectedStation: Station | null
   searchQuery?: string
+  isPlaying?: boolean
 }
 
-export default function StationList({ onSelect, selectedStation, searchQuery = "" }: StationListProps) {
+export default function StationList({ onSelect, selectedStation, searchQuery = "", isPlaying }: StationListProps) {
   const [currentPage, setCurrentPage] = useState(1)
   const itemsPerPage = 4
 
@@ -33,8 +27,12 @@ export default function StationList({ onSelect, selectedStation, searchQuery = "
   } = useQuery({
     queryKey: ["stations", "topvote", 20],
     queryFn: async () => {
-      const res = await radioApi.get<Station[]>("/stations/topvote/20")
-      return res.data
+      const res = await radioApi.get<Omit<Station, 'uuid'>[]>("/stations/topvote/20")
+      // Map into Station, injecting 'uuid' from 'stationuuid'
+      return res.data.map(station => ({
+        ...station,
+        uuid: station.stationuuid,
+      }))
     },
   })
 
@@ -43,7 +41,12 @@ export default function StationList({ onSelect, selectedStation, searchQuery = "
       (station) =>
         station.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
         station.country.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        station.tags.some((tag) => tag.toLowerCase().includes(searchQuery.toLowerCase())),
+        (station.tags &&
+          station.tags
+            .split(",")
+            .map(t => t.trim().toLowerCase())
+            .some((tag: string) => tag.includes(searchQuery.toLowerCase()))
+        ),
     ) || []
 
   const totalPages = Math.ceil(filteredStations.length / itemsPerPage)
@@ -68,17 +71,27 @@ export default function StationList({ onSelect, selectedStation, searchQuery = "
       ) : (
         <>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 mb-6">
-            {currentStations.map((station, idx) => (
-              <div
-                key={station.uuid && station.uuid !== "-" ? station.uuid : `${station.name}-${idx}`}
-                onClick={() => onSelect(station)}
-                className={`group relative bg-zinc-800 hover:bg-zinc-700 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:shadow-lg ${
-                  selectedStation?.uuid === station.uuid ? "bg-zinc-700 ring-2 ring-green-500" : ""
-                }`}
-              >
+            {currentStations.map((station, idx) => {
+              const isCurrent = selectedStation?.stationuuid === station.stationuuid;
+              const isCardPlaying = isPlaying && isCurrent;
+              return (
+                <div
+                  key={station.stationuuid && station.stationuuid !== "-" ? station.stationuuid : `${station.name}-${idx}`}
+                  onClick={() => onSelect(station)}
+                  className={`group relative bg-zinc-800 hover:bg-zinc-700 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:shadow-lg
+                    ${isCurrent ? "bg-zinc-700 ring-2 ring-green-500" : ""}
+                    ${isCardPlaying ? "bg-green-400/20 ring-2 ring-green-400" : ""}
+                  `}
+                >
+                  {/* Playback badge if this is the playing card */}
+                  {isCardPlaying && (
+                    <span className="absolute top-2 right-2 px-3 py-1 rounded-full bg-green-500/80 text-white font-bold text-xs uppercase shadow ring-2 ring-green-500 select-none transition z-20">
+                      REPRODUCIENDO
+                    </span>
+                  )}
                 {/* Station Image */}
                 <div className="relative mb-4">
-                  <div className="aspect-square rounded-lg overflow-hidden bg-zinc-700">
+                  <div className="aspect-square rounded-lg overflow-hidden bg-zinc-700 z-0">
                     <StationFavicon
                       src={station.favicon}
                       alt={station.name ? `${station.name} favicon` : "Station favicon"}
@@ -86,7 +99,7 @@ export default function StationList({ onSelect, selectedStation, searchQuery = "
                   </div>
 
                   {/* Play Button Overlay */}
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200 z-10">
                     <div className="w-12 h-12 bg-green-500 hover:bg-green-400 rounded-full flex items-center justify-center shadow-lg transform hover:scale-105 transition-all">
                       <Play size={20} className="text-black ml-1" />
                     </div>
@@ -98,11 +111,15 @@ export default function StationList({ onSelect, selectedStation, searchQuery = "
                   <h3 className="font-semibold text-white text-sm line-clamp-2 leading-tight">{station.name}</h3>
                   <p className="text-zinc-400 text-xs">
                     {station.country}
-                    {station.tags.length > 0 && <span className="ml-1">• {station.tags[0]}</span>}
+                    {station.tags && station.tags.split(",").filter(Boolean).length > 0 && (
+                      <span className="ml-1">
+                        • {station.tags.split(",")[0].trim()}
+                      </span>
+                    )}
                   </p>
                 </div>
-              </div>
-            ))}
+              </div>)
+            })}
           </div>
 
           {totalPages > 1 && (
