@@ -150,7 +150,7 @@ export default function Dashboard() {
                     ref={bannerInputRef}
                     type="file"
                     accept=".jpg,.jpeg,.png,image/*"
-                    className="block w-full border border-zinc-600 bg-zinc-700 text-white p-3 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-blue-500 file:text-black file:font-medium hover:file:bg-blue-600 transition-colors"
+                    className="block w-full border border-zinc-600 bg-zinc-700 text-white p-3 rounded-lg focus:ring-2 focus:ring-green-500 focus:border-transparent file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:bg-green-500 file:text-black file:font-medium hover:file:bg-green-600 transition-colors"
                   />
                 </div>
               </div>
@@ -206,8 +206,8 @@ export default function Dashboard() {
           <div className="bg-zinc-800 rounded-xl p-6 border border-zinc-700">
             <div className="flex items-center justify-between mb-6">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 bg-blue-500/20 rounded-lg flex items-center justify-center">
-                  <Clock className="text-blue-400" size={20} />
+                <div className="w-10 h-10 bg-green-500/20 rounded-lg flex items-center justify-center">
+                  <Clock className="text-green-500" size={20} />
                 </div>
                 <h2 className="text-xl font-semibold">Anuncios Programados</h2>
               </div>
