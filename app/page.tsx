@@ -1,10 +1,9 @@
 "use client"
 import { useState, useEffect } from "react"
-import { Search, Play, Pause, SkipBack, SkipForward, Volume2, Plus, Trash2, X, Upload } from "lucide-react"
+import { Search, Play, Pause, Volume2, LogOut, TestTube } from "lucide-react"
 import StationList from "../src/components/StationList"
 import RadioPlayer from "../src/components/RadioPlayer"
 
-// Station type for prop sharing
 interface Station {
   uuid: string
   name: string
@@ -19,12 +18,31 @@ interface Ad {
   title: string
   description: string
   fileUrl: string
-  scheduledTime: string // ISO string
+  scheduledTime: string
   createdAt: string
-  playedAt?: string // ISO string (for history)
+  playedAt?: string
 }
 
 const ADS_KEY = "radioapp_ads_v1"
+
+const TEST_ADS = [
+  {
+    id: "test-1",
+    title: "Anuncio de Prueba 1",
+    description: "Primer anuncio de prueba",
+    fileUrl: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/anuncio-HD6BOZwkS4vsdijVXxzvCqxFh6j51e.mp3",
+    scheduledTime: "",
+    createdAt: new Date().toISOString(),
+  },
+  {
+    id: "test-2",
+    title: "Anuncio de Prueba 2",
+    description: "Segundo anuncio de prueba",
+    fileUrl: "https://hebbkx1anhila5yf.public.blob.vercel-storage.com/anuncio%202-Bd9CSLpYCF5N1WSYg5fR6aDkLzITee.mp3",
+    scheduledTime: "",
+    createdAt: new Date().toISOString(),
+  },
+]
 
 export default function Home() {
   const [selectedStation, setSelectedStation] = useState<Station | null>(null)
@@ -32,10 +50,11 @@ export default function Home() {
   const [adPlaying, setAdPlaying] = useState(false)
   const [currentAd, setCurrentAd] = useState<Ad | null>(null)
   const [isPlaying, setIsPlaying] = useState(false)
-  const [showAdModal, setShowAdModal] = useState(false)
   const [searchQuery, setSearchQuery] = useState("")
   const [currentTime, setCurrentTime] = useState(new Date())
   const [volume, setVolume] = useState(50)
+  const [testAd, setTestAd] = useState<Ad | null>(null)
+  const [testAdPlaying, setTestAdPlaying] = useState(false)
 
   useEffect(() => {
     const timer = setInterval(() => {
@@ -44,7 +63,7 @@ export default function Home() {
     return () => clearInterval(timer)
   }, [])
 
-  // Load ads from localStorage on init
+  // Load ads from localStorage
   useEffect(() => {
     try {
       const stored = localStorage.getItem(ADS_KEY)
@@ -54,170 +73,108 @@ export default function Home() {
     }
   }, [])
 
-  // Save ads to localStorage
-  function saveAds(nextAds: Ad[]) {
-    setAds(nextAds)
-    localStorage.setItem(ADS_KEY, JSON.stringify(nextAds))
-  }
-
-  // Timer for scheduled ads: checks every second
+  // Timer for scheduled ads
   useEffect(() => {
-    if (adPlaying || !ads.length) return
+    if (adPlaying || testAdPlaying || !ads.length) return
     const timer = setInterval(() => {
       const now = new Date()
       const dueAd = ads.find((ad) => !ad.playedAt && ad.scheduledTime && new Date(ad.scheduledTime) <= now)
       if (dueAd) {
         setCurrentAd(dueAd)
         setAdPlaying(true)
+        setIsPlaying(false) // Pause radio when ad starts
       }
     }, 1000)
     return () => clearInterval(timer)
-  }, [ads, adPlaying])
+  }, [ads, adPlaying, testAdPlaying])
 
-  // Called when ad finishes playback
   function handleAdEnd() {
     if (!currentAd) return
     const updatedAds = ads.map((ad) => (ad.id === currentAd.id ? { ...ad, playedAt: new Date().toISOString() } : ad))
-    saveAds(updatedAds)
+    localStorage.setItem(ADS_KEY, JSON.stringify(updatedAds))
+    setAds(updatedAds)
     setAdPlaying(false)
     setCurrentAd(null)
+    setIsPlaying(true) // Resume radio after ad
   }
 
-  const [adForm, setAdForm] = useState({
-    title: "",
-    description: "",
-    file: null as File | null,
-    scheduledTime: "",
-  })
+  function playTestAd() {
+    if (testAdPlaying || adPlaying) return
+    const randomTestAd = TEST_ADS[Math.floor(Math.random() * TEST_ADS.length)]
+    setTestAd(randomTestAd)
+    setTestAdPlaying(true)
+    setIsPlaying(false) // Pause radio when test ad starts
+  }
 
-  function handleCreateAd() {
-    if (!adForm.title || !adForm.scheduledTime) return
+  function handleTestAdEnd() {
+    console.log("[v0] handleTestAdEnd called")
+    console.log("[v0] Test ad ended, current selectedStation:", selectedStation)
+    console.log("[v0] Test ad ended, current isPlaying:", isPlaying)
+    console.log("[v0] Before cleanup - testAdPlaying:", testAdPlaying, "testAd:", testAd)
 
-    const newAd: Ad = {
-      id: Date.now().toString(),
-      title: adForm.title,
-      description: adForm.description,
-      fileUrl: adForm.file ? URL.createObjectURL(adForm.file) : "",
-      scheduledTime: new Date(`${new Date().toDateString()} ${adForm.scheduledTime}`).toISOString(),
-      createdAt: new Date().toISOString(),
+    setTestAdPlaying(false)
+    setTestAd(null)
+
+    console.log("[v0] Test ad state cleared")
+
+    if (selectedStation) {
+      setIsPlaying(true)
+      console.log("[v0] Set isPlaying to true for station:", selectedStation.name)
+    } else {
+      console.log("[v0] No selected station to resume")
     }
-
-    saveAds([...ads, newAd])
-    setAdForm({ title: "", description: "", file: null, scheduledTime: "" })
-    setShowAdModal(false)
-  }
-
-  function deleteAd(adId: string) {
-    saveAds(ads.filter((ad) => ad.id !== adId))
   }
 
   return (
-    <div className="min-h-screen bg-zinc-900 text-white flex flex-col">
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left Sidebar */}
-        <div className="w-64 bg-zinc-800 p-6 flex flex-col">
-          {/* Logo */}
-          <div className="mb-8">
-            <h1 className="text-2xl font-bold text-green-500">RadioStream</h1>
-          </div>
-
-          {/* Navigation */}
-          <nav className="mb-8">
-            <div className="space-y-2">
-              <div className="flex items-center space-x-3 text-green-500 font-medium">
-                <div className="w-6 h-6 bg-green-500 rounded flex items-center justify-center">
-                  <div className="w-2 h-2 bg-zinc-900 rounded"></div>
+    <div className="min-h-screen bg-zinc-900 text-white flex flex-col h-screen">
+      <div className="flex-1 flex flex-col overflow-hidden">
+        {/* Header */}
+        <header className="p-4 md:p-6 bg-zinc-800/50 border-b border-zinc-700">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div className="flex items-center justify-between w-full md:w-auto">
+              <h1 className="text-2xl md:text-3xl font-bold text-green-500">RadioStream</h1>
+              <button className="md:hidden bg-zinc-700 hover:bg-zinc-600 text-white px-3 py-1 rounded-lg text-sm transition-colors flex items-center gap-1">
+                <LogOut size={14} />
+                Salir
+              </button>
+            </div>
+            <div className="flex items-center gap-4 w-full md:w-auto">
+              {selectedStation && (
+                <div className="hidden md:flex items-center gap-2 bg-zinc-800 px-3 py-2 rounded-lg">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  <span className="text-sm text-zinc-300">Reproduciendo: {selectedStation.name}</span>
                 </div>
-                <span>Home</span>
-              </div>
-              <div className="flex items-center space-x-3 text-zinc-400 hover:text-white cursor-pointer">
-                <div className="w-6 h-6"></div>
-                <span>History</span>
-              </div>
-            </div>
-          </nav>
-
-          {/* Scheduled Ads Section */}
-          <div className="flex-1">
-            <h2 className="text-lg font-semibold mb-4">Anuncios Programados</h2>
-
-            <button
-              onClick={() => setShowAdModal(true)}
-              className="w-full bg-green-500 hover:bg-green-600 text-black font-medium py-2 px-4 rounded-lg flex items-center justify-center space-x-2 mb-4 transition-colors"
-            >
-              <Plus size={16} />
-              <span>Programar Anuncio</span>
-            </button>
-
-            {/* Ads List */}
-            <div className="space-y-2 max-h-64 overflow-y-auto">
-              {ads
-                .filter((ad) => !ad.playedAt)
-                .map((ad) => (
-                  <div key={ad.id} className="bg-zinc-700 p-3 rounded-lg group hover:bg-zinc-600 transition-colors">
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <p className="font-medium text-sm">{ad.title}</p>
-                        <p className="text-zinc-400 text-xs">
-                          {new Date(ad.scheduledTime).toLocaleTimeString("es-ES", {
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
-                        </p>
-                      </div>
-                      <button
-                        onClick={() => deleteAd(ad.id)}
-                        className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-red-400 transition-all"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                ))}
-            </div>
-          </div>
-        </div>
-
-        {/* Main Content Area */}
-        <div className="flex-1 flex flex-col">
-          {/* Header */}
-          <header className="p-6 bg-zinc-800/50">
-            <div className="flex justify-between items-center">
-              <h2 className="text-2xl font-bold">Explora Emisoras</h2>
-              <div className="relative">
+              )}
+              <div className="relative flex-1 md:flex-none">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-zinc-400" size={16} />
                 <input
                   type="text"
                   placeholder="Buscar emisoras..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="bg-zinc-700 text-white pl-10 pr-4 py-2 rounded-lg w-64 focus:outline-none focus:ring-2 focus:ring-green-500"
+                  className="bg-zinc-700 text-white pl-10 pr-4 py-2 rounded-lg w-full md:w-64 focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
               </div>
+              <button
+                onClick={playTestAd}
+                disabled={testAdPlaying || adPlaying}
+                className="bg-orange-600 hover:bg-orange-700 disabled:bg-zinc-600 disabled:cursor-not-allowed text-white px-3 py-2 rounded-lg transition-colors flex items-center gap-2 text-sm"
+              >
+                <TestTube size={16} />
+                <span className="hidden md:inline">Probar Anuncio</span>
+              </button>
+              <button className="hidden md:flex bg-zinc-700 hover:bg-zinc-600 text-white px-4 py-2 rounded-lg transition-colors items-center gap-2">
+                <LogOut size={16} />
+                Salir
+              </button>
             </div>
-          </header>
-
-          {/* Station Grid */}
-          <div className="flex-1 p-6 overflow-y-auto">
-            <StationList
-              onSelect={(station) => {
-                setSelectedStation(station)
-                setIsPlaying(true)
-              }}
-              selectedStation={selectedStation}
-              searchQuery={searchQuery}
-            />
           </div>
-        </div>
-      </div>
+        </header>
 
-      {/* Bottom Player Bar */}
-      <div className="h-20 bg-zinc-800 border-t border-zinc-700 px-6 flex items-center justify-between">
-        {/* Left - Current Station Info */}
-        <div className="flex items-center space-x-4 w-1/3">
-          {selectedStation && (
-            <>
-              <div className="w-12 h-12 bg-zinc-700 rounded overflow-hidden">
+        {selectedStation && (
+          <div className="md:hidden bg-zinc-800 px-4 py-2 border-b border-zinc-700">
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 md:w-12 md:h-12 bg-zinc-700 rounded overflow-hidden flex-shrink-0">
                 {selectedStation.favicon && (
                   <img
                     src={selectedStation.favicon || "/placeholder.svg"}
@@ -226,33 +183,100 @@ export default function Home() {
                   />
                 )}
               </div>
-              <div>
-                <p className="font-medium text-sm">{selectedStation.name}</p>
-                <p className="text-zinc-400 text-xs">{selectedStation.country}</p>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-xs md:text-sm truncate">{selectedStation.name}</p>
+                <p className="text-zinc-400 text-xs truncate">{selectedStation.country}</p>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Station Grid */}
+        <div className="flex-1 p-4 md:p-6 overflow-y-auto">
+          <StationList
+            onSelect={(station) => {
+              console.log("[v0] Station selected:", station.name)
+              console.log("[v0] Current adPlaying:", adPlaying, "testAdPlaying:", testAdPlaying)
+              if (!adPlaying && !testAdPlaying) {
+                setSelectedStation(station)
+                setIsPlaying(true)
+                console.log("[v0] Station set and playing started")
+              } else {
+                console.log("[v0] Station selection blocked due to ad playing")
+              }
+            }}
+            selectedStation={selectedStation}
+            searchQuery={searchQuery}
+          />
+        </div>
+      </div>
+
+      <div className="h-16 md:h-20 bg-zinc-800 border-t border-zinc-700 px-4 md:px-6 flex items-center justify-between">
+        {/* Left - Current Station Info */}
+        <div className="flex items-center space-x-2 md:space-x-4 flex-1 min-w-0">
+          {selectedStation && !testAdPlaying && !adPlaying && (
+            <>
+              <div className="w-8 h-8 md:w-12 md:h-12 bg-zinc-700 rounded overflow-hidden flex-shrink-0">
+                {selectedStation.favicon && (
+                  <img
+                    src={selectedStation.favicon || "/placeholder.svg"}
+                    alt={selectedStation.name}
+                    className="w-full h-full object-cover"
+                  />
+                )}
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="font-medium text-xs md:text-sm truncate">{selectedStation.name}</p>
+                <p className="text-zinc-400 text-xs truncate">{selectedStation.country}</p>
               </div>
             </>
+          )}
+          {testAdPlaying && testAd && (
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 md:w-12 md:h-12 bg-orange-600 rounded flex items-center justify-center flex-shrink-0">
+                <TestTube size={16} />
+              </div>
+              <div className="min-w-0">
+                <p className="font-medium text-xs md:text-sm text-orange-400 truncate">{testAd.title}</p>
+                <p className="text-zinc-400 text-xs truncate">Anuncio de prueba</p>
+              </div>
+            </div>
+          )}
+          {adPlaying && currentAd && (
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 md:w-12 md:h-12 bg-red-600 rounded flex items-center justify-center flex-shrink-0">
+                <span className="text-xs font-bold">AD</span>
+              </div>
+              <div className="min-w-0">
+                <p className="font-medium text-xs md:text-sm text-red-400 truncate">{currentAd.title}</p>
+                <p className="text-zinc-400 text-xs truncate">Anuncio en reproducción</p>
+              </div>
+            </div>
           )}
         </div>
 
         {/* Center - Player Controls */}
-        <div className="flex items-center space-x-4">
-          <button className="text-zinc-400 hover:text-white transition-colors">
-            <SkipBack size={20} />
-          </button>
+        <div className="flex items-center justify-center px-4">
           <button
-            onClick={() => setIsPlaying(!isPlaying)}
-            className="w-10 h-10 bg-green-500 hover:bg-green-600 rounded-full flex items-center justify-center text-black transition-colors"
+            onClick={() => {
+              if (!adPlaying && !testAdPlaying) {
+                setIsPlaying(!isPlaying)
+              }
+            }}
+            disabled={adPlaying || testAdPlaying}
+            className={`w-8 h-8 md:w-10 md:h-10 rounded-full flex items-center justify-center transition-colors ${
+              adPlaying || testAdPlaying
+                ? "bg-red-500 text-white cursor-not-allowed"
+                : "bg-green-500 hover:bg-green-600 text-black"
+            }`}
           >
-            {isPlaying ? <Pause size={20} /> : <Play size={20} />}
-          </button>
-          <button className="text-zinc-400 hover:text-white transition-colors">
-            <SkipForward size={20} />
+            {isPlaying && !adPlaying && !testAdPlaying ? <Pause size={16} /> : <Play size={16} />}
           </button>
         </div>
 
         {/* Right - Volume and Clock */}
-        <div className="flex items-center space-x-4 w-1/3 justify-end">
-          <div className="flex items-center space-x-2">
+        <div className="flex items-center space-x-2 md:space-x-4 flex-1 justify-end">
+          <div className="hidden md:flex items-center space-x-2">
             <Volume2 size={16} className="text-zinc-400" />
             <input
               type="range"
@@ -260,88 +284,17 @@ export default function Home() {
               max="100"
               value={volume}
               onChange={(e) => setVolume(Number(e.target.value))}
-              className="w-20 accent-green-500"
+              className="w-16 md:w-20 accent-green-500"
             />
           </div>
-          <div className="text-sm font-mono text-zinc-400">{currentTime.toLocaleTimeString("es-ES")}</div>
-        </div>
-      </div>
-
-      {/* Ad Scheduling Modal */}
-      {showAdModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-zinc-800 rounded-lg p-6 w-96 max-w-[90vw]">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-xl font-bold">Programar un nuevo anuncio</h3>
-              <button onClick={() => setShowAdModal(false)} className="text-zinc-400 hover:text-white">
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium mb-2">Título del anuncio</label>
-                <input
-                  type="text"
-                  value={adForm.title}
-                  onChange={(e) => setAdForm({ ...adForm, title: e.target.value })}
-                  className="w-full bg-zinc-700 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                  placeholder="Ej: Promo Verano 2025"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Descripción</label>
-                <textarea
-                  value={adForm.description}
-                  onChange={(e) => setAdForm({ ...adForm, description: e.target.value })}
-                  className="w-full bg-zinc-700 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500 h-20 resize-none"
-                  placeholder="Descripción del anuncio..."
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Archivo MP3</label>
-                <div className="border-2 border-dashed border-zinc-600 rounded-lg p-4 text-center hover:border-green-500 transition-colors cursor-pointer">
-                  <Upload size={24} className="mx-auto mb-2 text-zinc-400" />
-                  <p className="text-sm text-zinc-400">Arrastra tu archivo MP3 aquí o haz clic para seleccionar</p>
-                  <input
-                    type="file"
-                    accept=".mp3,audio/mp3"
-                    onChange={(e) => setAdForm({ ...adForm, file: e.target.files?.[0] || null })}
-                    className="hidden"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Hora de reproducción</label>
-                <input
-                  type="time"
-                  value={adForm.scheduledTime}
-                  onChange={(e) => setAdForm({ ...adForm, scheduledTime: e.target.value })}
-                  className="w-full bg-zinc-700 text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500"
-                />
-              </div>
-            </div>
-
-            <div className="flex space-x-3 mt-6">
-              <button
-                onClick={() => setShowAdModal(false)}
-                className="flex-1 bg-zinc-700 hover:bg-zinc-600 text-white py-2 px-4 rounded-lg transition-colors"
-              >
-                Cancelar
-              </button>
-              <button
-                onClick={handleCreateAd}
-                className="flex-1 bg-green-500 hover:bg-green-600 text-black font-medium py-2 px-4 rounded-lg transition-colors"
-              >
-                Guardar Anuncio
-              </button>
-            </div>
+          <div className="text-xs md:text-sm font-mono text-zinc-400">
+            {currentTime.toLocaleTimeString("es-ES", {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
           </div>
         </div>
-      )}
+      </div>
 
       {/* Hidden Radio Player Component */}
       <div className="hidden">
@@ -350,6 +303,9 @@ export default function Home() {
           ad={adPlaying ? currentAd : null}
           onAdEnd={handleAdEnd}
           isPlaying={isPlaying}
+          volume={volume}
+          testAd={testAdPlaying ? testAd : null}
+          onTestAdEnd={handleTestAdEnd}
         />
       </div>
     </div>
