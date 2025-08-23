@@ -65,3 +65,34 @@ Esto evita íconos rotos y asegura visualización consistente en todos los casos
 
 **Referencia tarea:**
 - [`docs/2025-08-22-handle-svg-favicons.md`](docs/2025-08-22-handle-svg-favicons.md)
+## [2025-08-22] Fix error: No QueryClient set (React Query Provider)
+
+**Resumen:**  
+Solucionado el error crítico donde `useQuery` lanzaba `Error: No QueryClient set, use QueryClientProvider to set one`. Se debía a una mala configuración del provider en el layout principal:
+
+- Se intentaba usar `useQueryClient()` fuera de contexto React (incorrecto).
+- Faltaba inicialización correcta y persistente de `QueryClient` en la raíz.
+
+**Detalles del cambio:**  
+- Se usó `useState(() => new QueryClient())` dentro de `RootLayout` en [`src/app/layout.tsx`](src/app/layout.tsx:1) para que la instancia sea única.
+- Ahora, todo el árbol está envuelto en `<QueryClientProvider client={queryClient}>...</QueryClientProvider>`.
+- Hooks de React Query (`useQuery`, etc.) ya funcionan en cualquier parte del frontend.
+
+**Archivos afectados:**  
+- [`src/app/layout.tsx`](src/app/layout.tsx:1)
+
+**Revisión final (2025-08-22):**  
+Se refactoriza el approach siguiendo buenas prácticas modernas Next.js:
+- Se crea [`src/components/QueryProvider.tsx`](src/components/QueryProvider.tsx:1) como client-only y con React Query Devtools incluido para debug.
+- El layout raíz solo importa y utiliza este provider, eliminando toda inicialización o gestión manual de `QueryClient`.
+- Se añade devtools y se instala la dependencia.
+- El código es más limpio, portable y compatible con layouts anidados.
+
+**Referencia tarea (versión final):**  
+- [`docs/2025-08-22-fix-react-query-provider.md`](docs/2025-08-22-fix-react-query-provider.md)
+**Impacto:**  
+- La aplicación ahora puede consumir datos usando React Query sin errores de contexto.
+- Se desbloquea el uso de queries y mutaciones asincrónicas en todos los componentes.
+
+**Referencia tarea:**  
+- [`docs/2025-08-22-fix-react-query-provider.md`](docs/2025-08-22-fix-react-query-provider.md)

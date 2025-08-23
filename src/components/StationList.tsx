@@ -1,126 +1,126 @@
-import React, { useEffect, useState } from "react";
-import Image from "next/image";
+"use client"
+import { useState } from "react"
+import Image from "next/image"
+import { useQuery } from "@tanstack/react-query"
+import { Play } from "lucide-react"
+import radioApi from "../config/axios"
 
 interface Station {
-  uuid: string;
-  name: string;
-  favicon: string;
-  url_resolved: string;
-  country: string;
-  tags: string[];
+  uuid: string
+  name: string
+  favicon: string
+  url_resolved: string
+  country: string
+  tags: string[]
 }
 
 interface StationListProps {
-  onSelect: (station: Station) => void;
-  selectedStation: Station | null;
+  onSelect: (station: Station) => void
+  selectedStation: Station | null
+  searchQuery?: string
 }
 
-export default function StationList({
-  onSelect,
-  selectedStation
-}: StationListProps) {
-  const [stations, setStations] = useState<Station[]>([]);
-  const [loading, setLoading] = useState(true);
+export default function StationList({ onSelect, selectedStation, searchQuery = "" }: StationListProps) {
+  // React Query for fetching station data
+  const {
+    data: stations,
+    isLoading: loading,
+    isError,
+  } = useQuery({
+    queryKey: ["stations", "topvote", 20],
+    queryFn: async () => {
+      const res = await radioApi.get<Station[]>("/stations/topvote/20")
+      return res.data
+    },
+  })
 
-  useEffect(() => {
-    async function fetchStations() {
-      setLoading(true);
-      try {
-        const res = await fetch(
-          "https://de1.api.radio-browser.info/json/stations/topvote/20"
-        );
-        const data = await res.json();
-        setStations(data);
-      } catch {
-        setStations([]);
-      }
-      setLoading(false);
-    }
-    fetchStations();
-  }, []);
+  const filteredStations =
+    stations?.filter(
+      (station) =>
+        station.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        station.country.toLowerCase().includes(searchQuery.toLowerCase()) ||
+        station.tags.some((tag) => tag.toLowerCase().includes(searchQuery.toLowerCase())),
+    ) || []
 
   return (
-    <section className="w-full sm:w-1/3 p-4 bg-white rounded shadow min-h-[200px] max-h-[75vh] overflow-auto">
-      <h2 className="text-lg font-semibold mb-2">Stations Populares</h2>
+    <div className="w-full">
       {loading ? (
-        <div className="text-center text-gray-400 py-8">Cargando...</div>
-      ) : stations.length === 0 ? (
-        <div className="text-center text-gray-400 py-8">Sin resultados</div>
+        <div className="text-center text-zinc-400 py-8">Cargando...</div>
+      ) : isError ? (
+        <div className="text-center text-red-400 py-8">Error al cargar datos</div>
+      ) : !filteredStations || filteredStations.length === 0 ? (
+        <div className="text-center text-zinc-400 py-8">
+          {searchQuery ? "No se encontraron emisoras" : "Sin resultados"}
+        </div>
       ) : (
-        <ul className="space-y-3">
-          {stations.map((station, idx) => (
-            <li
-              key={
-                station.uuid && station.uuid !== "-"
-                  ? station.uuid
-                  : `${station.name}-${idx}`
-              }
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
+          {filteredStations.map((station, idx) => (
+            <div
+              key={station.uuid && station.uuid !== "-" ? station.uuid : `${station.name}-${idx}`}
               onClick={() => onSelect(station)}
-              className={`flex items-center gap-3 cursor-pointer rounded p-2 transition min-h-[56px] ${
-                selectedStation?.uuid === station.uuid
-                  ? "bg-blue-200"
-                  : "hover:bg-blue-100"
+              className={`group relative bg-zinc-800 hover:bg-zinc-700 rounded-lg p-4 cursor-pointer transition-all duration-200 hover:shadow-lg ${
+                selectedStation?.uuid === station.uuid ? "bg-zinc-700 ring-2 ring-green-500" : ""
               }`}
             >
-              <StationFavicon
-                src={station.favicon}
-                alt={
-                  station.name ? `${station.name} favicon` : "Station favicon"
-                }
-              />
-              <div>
-                <span className="font-semibold text-sm">{station.name}</span>
-                <div className="text-xs text-gray-500">{station.country}</div>
+              {/* Station Image */}
+              <div className="relative mb-4">
+                <div className="aspect-square rounded-lg overflow-hidden bg-zinc-700">
+                  <StationFavicon
+                    src={station.favicon}
+                    alt={station.name ? `${station.name} favicon` : "Station favicon"}
+                  />
+                </div>
+
+                {/* Play Button Overlay */}
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity duration-200">
+                  <div className="w-12 h-12 bg-green-500 hover:bg-green-400 rounded-full flex items-center justify-center shadow-lg transform hover:scale-105 transition-all">
+                    <Play size={20} className="text-black ml-1" />
+                  </div>
+                </div>
               </div>
-            </li>
+
+              {/* Station Info */}
+              <div className="space-y-1">
+                <h3 className="font-semibold text-white text-sm line-clamp-2 leading-tight">{station.name}</h3>
+                <p className="text-zinc-400 text-xs">
+                  {station.country}
+                  {station.tags.length > 0 && <span className="ml-1">• {station.tags[0]}</span>}
+                </p>
+              </div>
+            </div>
           ))}
-        </ul>
+        </div>
       )}
-    </section>
-  );
+    </div>
+  )
 }
 
-// Remove the following duplicate declarations from inside the render body
-// (these are ONLY valid at module scope):
-// import Image from "next/image";
-// function StationFavicon({ src, alt }: { src: string | undefined; alt: string }) { ... }
-
-// Move StationFavicon to module-scope:
-
-/**
- * StationFavicon component handles different favicon formats (SVG, PNG, etc)
- * - SVGs: uses SVG placeholder and safe rendering
- * - PNG/JPG: uses PNG placeholder if load fails
- */
 function StationFavicon({
   src,
-  alt
+  alt,
 }: {
-  src: string | undefined;
-  alt: string;
+  src: string | undefined
+  alt: string
 }) {
-  const [imgError, setImgError] = useState(false);
+  const [imgError, setImgError] = useState(false)
 
   // Determine if src is SVG by extension (case-insensitive)
-  const isSvg = typeof src === 'string' && src.trim().toLowerCase().endsWith('.svg');
+  const isSvg = typeof src === "string" && src.trim().toLowerCase().endsWith(".svg")
 
   // Pick proper placeholder based on image type
-  const placeholder = isSvg ? "/placeholder-logo.svg" : "/placeholder-logo.png";
+  const placeholder = isSvg ? "/radio-station-logo.png" : "/radio-station-logo.png"
 
   // Use original src if available and not errored, otherwise fallback placeholder
-  const imgSrc = !imgError && src ? src : placeholder;
+  const imgSrc = !imgError && src ? src : placeholder
 
-  // To minimize SVG rendering issues with object-cover, let style pass through normally
-  // If you want to fix specific issues, conditionally choose styles below. For now, unify.
   return (
     <Image
-      src={imgSrc}
+      src={imgSrc || "/placeholder.svg"}
       alt={alt}
-      width={32}
-      height={32}
-      className="rounded bg-gray-200 object-cover"
+      fill
+      className="object-cover"
       onError={() => setImgError(true)}
       unoptimized
     />
-  );
+  )
 }
